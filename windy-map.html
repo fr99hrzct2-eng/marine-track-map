@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮と航跡 · Windy</title><style>html,body,#windy{margin:0;width:100%;height:100%}</style>
+<script src="https://unpkg.com/leaflet@1.4.0/dist/leaflet.js"></script>
+<script src="https://api.windy.com/assets/map-forecast/libBoot.js"></script></head>
+<body><div id="windy"></div><script>
+const key='hzBjamrUKNYtNi8TLdGXp03DhbJebSg3';
+const send=(type,data={})=>window.ReactNativeWebView?.postMessage(JSON.stringify({type,...data}));
+if(key.startsWith('YOUR_')||typeof windyInit!=='function')send('failed');
+else windyInit({key,lat:35.19,lon:139.38,zoom:9,overlay:'wind'},({map,store})=>{
+ const outline=L.polyline([],{color:'#fff',weight:7,opacity:.9,interactive:false}).addTo(map);
+ const route=L.polyline([],{color:'#172d48',weight:3,interactive:false}).addTo(map);
+ const pins=L.layerGroup().addTo(map);
+ let marker=null;
+ const coords=p=>[p.latitude,p.longitude];
+ window.marineTrack=({op,payload:p})=>{
+   if(op==='track'){const pts=p.points.map(coords);for(const line of [outline,route]){if(p.reset)line.setLatLngs(pts.slice());else pts.forEach(v=>line.addLatLng(v))}}
+   if(op==='pins'){pins.clearLayers();p.forEach(v=>L.circleMarker(coords(v),{radius:5,color:'white',fillColor:'#dc7025',fillOpacity:1}).addTo(pins))}
+   if(op==='marker'){if(marker)map.removeLayer(marker);marker=p?L.circleMarker(coords(p),{radius:6,color:'white',fillColor:'#183a56',fillOpacity:1}).addTo(map):null}
+   if(op==='center')map.panTo(coords(p));
+   if(op==='bounds'&&p.length)map.fitBounds(L.latLngBounds(p.map(coords)),{padding:[24,24],maxZoom:14});
+   if(op==='overlay'){const name=['wind','waves','swell1'][p];if(store.getAllowed('overlay').includes(name))store.set('overlay',name);else send('unavailable')}
+   if(op==='time'&&Number.isFinite(p)){const allowed=store.getAllowed('timestamp');if(!Array.isArray(allowed)||!allowed.length||p>=allowed[0]&&p<=allowed[allowed.length-1])store.set('timestamp',p)}
+ };
+ const report=()=>{const c=map.getCenter(),b=map.getBounds();send('region',{region:{latitude:c.lat,longitude:c.lng,latitudeDelta:b.getNorth()-b.getSouth(),longitudeDelta:b.getEast()-b.getWest()}})};
+ map.on('moveend',report);map.on('click',e=>send('point',{latitude:e.latlng.lat,longitude:e.latlng.lng}));
+ window.addEventListener('resize',()=>map.invalidateSize());
+ send('ready');report();
+});
+</script></body></html>
+
